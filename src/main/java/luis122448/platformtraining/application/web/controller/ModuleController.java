@@ -1,6 +1,7 @@
 package luis122448.platformtraining.application.web.controller;
 
 import luis122448.platformtraining.application.domain.service.service.ModuleService;
+import luis122448.platformtraining.application.domain.service.service.ProgressService;
 import luis122448.platformtraining.util.exception.GenericListServiceException;
 import luis122448.platformtraining.util.exception.GenericObjectServiceException;
 import org.springframework.http.ResponseEntity;
@@ -15,8 +16,15 @@ import static luis122448.platformtraining.application.web.constant.APIConstant.A
 @RequestMapping(API_MODULE)
 public class ModuleController {
     private final ModuleService moduleService;
-    public ModuleController(ModuleService moduleService) {
+    private final ProgressService progressService;
+    public ModuleController(ModuleService moduleService, ProgressService progressService) {
         this.moduleService = moduleService;
+        this.progressService = progressService;
+    }
+    // Home: overall / per-module progress and the class to resume, in one call
+    @GetMapping("/progress")
+    public ResponseEntity<?> progress() {
+        return ResponseEntity.ok(this.progressService.summary());
     }
     @GetMapping("/by-user")
     public ResponseEntity<?> findByUser() throws GenericListServiceException {

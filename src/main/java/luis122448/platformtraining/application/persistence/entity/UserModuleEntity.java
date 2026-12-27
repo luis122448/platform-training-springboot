@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Getter
 @Setter
@@ -44,5 +45,7 @@ public class UserModuleEntity {
     private Boolean finalized;
     private BigDecimal advance;
     private BigDecimal requiredTime;
+    private String status;
+    private LocalDateTime updateAt;
 
 }

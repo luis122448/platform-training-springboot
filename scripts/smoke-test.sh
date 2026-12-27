@@ -82,6 +82,7 @@ res=$(api GET "/users-course/by-course?idCourse=$ID_COURSE")
 check "users-course/by-course returns course detail with classes" '.status == 1 and (.object.userClassModelList | length) > 0' "$res"
 
 res=$(api GET "/users-class/by-course?idCourse=$ID_COURSE")
+CLASSES="$res"
 check "users-class/by-course lists classes ordered by position" '.status == 1 and (.list | length) > 0 and ((.list | map(.position)) == (.list | map(.position) | sort))' "$res"
 check "users-class/by-course items include idCourse" "(.list | all(.idCourse == $ID_COURSE))" "$res"
 check "users-class/by-course exposes duration (class 3 = 265s)" '([.list[] | select(.idClass == 3)][0].duration == 265) and ([.list[] | select(.typeClass == "TAG")] | all(.duration == null))' "$res"
@@ -89,22 +90,57 @@ check "users-class/by-class exposes duration" '.object.duration == 265' "$(api G
 ID_CLASS=$(echo "$res" | jq -r '[.list[] | select(.typeClass == "CLASS")][0].idClass')
 CLASS_JSON=$(echo "$res" | jq -c "[.list[] | select(.idClass == $ID_CLASS)][0]")
 
-step "Progress update (PUT /users-class): partial watch + resume position"
-res=$(api PUT "/users-class?idClass=$ID_CLASS" "{\"idClass\":$ID_CLASS,\"locked\":false,\"begin\":true,\"progress\":true,\"finalized\":false,\"advance\":40,\"requiredTime\":125}")
-check "PUT saves advance=40 and requiredTime=125" '.status == 1 and .object.advance == 40 and .object.requiredTime == 125 and .object.finalized == false' "$res"
-res=$(api PUT "/users-class?idClass=$ID_CLASS" "{\"idClass\":$ID_CLASS,\"locked\":false,\"begin\":true,\"progress\":true,\"finalized\":false,\"advance\":20,\"requiredTime\":60}")
-check "advance never decreases, resume position follows player" '.object.advance == 40 and .object.requiredTime == 60' "$res"
-res=$(api GET "/users-class/by-class?idClass=$ID_CLASS")
-check "GET by-class returns resume data + idCourse" ".status == 1 and .object.advance == 40 and .object.requiredTime == 60 and .object.idCourse == $ID_COURSE" "$res"
+step "Viewing progress (POST /users-class/progress): server-side merge of watched ranges"
+DUR=$(echo "$CLASS_JSON" | jq '.duration')
+check "class starts at 0 % with YouTube source and empty ranges" \
+  '.progressPercent == 0 and .completed == false and .watchedRanges == [] and .lastPositionSeconds == 0 and .videoSource == "YOUTUBE"' "$CLASS_JSON"
+progress() { # progress ID_CLASS CURRENT_TIME RANGES_JSON [EXTRA_JSON]
+  api POST /users-class/progress "$(jq -cn --argjson id "$1" --argjson t "$2" --argjson r "$3" --argjson d "$DUR" --argjson x "${4:-{\}}" '{idClass: $id, currentTime: $t, duration: $d, watchedRanges: $r} + $x')"
+}
+res=$(progress "$ID_CLASS" 30 '[[0,30]]')
+check "first heartbeat: 30 s watched, percent from tbl_class.duration, resume at 30" \
+  ".status == 1 and .object.watchedSeconds == 30 and .object.progressPercent == ((3000 / $DUR) * 100 | round / 100) and .object.lastPositionSeconds == 30 and .object.completed == false and .object.begin == true" "$res"
+res=$(progress "$ID_CLASS" 30 '[[0,30]]')
+check "same heartbeat again is idempotent (no double count)" '.object.watchedSeconds == 30' "$res"
+res=$(progress "$ID_CLASS" 120 '[[20,60],[100,120]]')
+check "overlapping ranges are merged: [[0,60],[100,120]] = 80 s" '.object.watchedSeconds == 80 and .object.watchedRanges == [[0,60],[100,120]] and .object.lastPositionSeconds == 120' "$res"
+res=$(progress "$ID_CLASS" 50 '[]' '{"advance":100,"finalized":true,"progressPercent":100,"completed":true}')
+check "client percent/completed flags are ignored; seeking back moves only the resume position" '.object.watchedSeconds == 80 and .object.completed == false and .object.progressPercent < 90 and .object.lastPositionSeconds == 50' "$res"
+res=$(progress "$ID_CLASS" 9999 '[[-10,5],[300,99999]]')
+check "ranges and position are clamped to [0, duration]" "(.object.watchedRanges | last | .[1]) <= $DUR and .object.lastPositionSeconds == $DUR" "$res"
+PCT85=$(jq -n "$DUR * 0.86 | ceil")
+res=$(progress "$ID_CLASS" "$PCT85" "[[0,$PCT85]]")
+check "86 % watched -> still in progress" '.object.completed == false and .object.finalized == false and .object.progressPercent >= 85 and .object.progressPercent < 90' "$res"
+PCT91=$(jq -n "$DUR * 0.91 | ceil")
+res=$(progress "$ID_CLASS" "$PCT91" "[[0,$PCT91]]")
+check ">= 90 % watched -> completed, percent 100, completedAt set" '.object.completed == true and .object.finalized == true and .object.progressPercent == 100 and .object.completedAt != null' "$res"
+res=$(progress "$ID_CLASS" 10 '[]')
+check "completion is never lost (rewatching from the start)" '.object.completed == true and .object.progressPercent == 100 and .object.lastPositionSeconds == 10' "$res"
+res=$(api PUT "/users-class?idClass=$ID_CLASS" "{\"idClass\":$ID_CLASS,\"finalized\":false,\"advance\":0,\"requiredTime\":42}")
+check "legacy PUT only moves the resume position (cannot change percent/completion)" '.status == 1 and .object.completed == true and .object.advance == 100 and .object.lastPositionSeconds == 42 and .object.requiredTime == 42' "$res"
+ID_TAG=$(echo "$CLASSES" | jq -r '[.list[] | select(.typeClass == "TAG")][0].idClass')
+check "progress on a TAG divider is rejected" '.status < 0' "$(progress "$ID_TAG" 10 '[[0,10]]')"
+check "progress on an unknown class is rejected" '.status < 0' "$(progress 999 10 '[[0,10]]')"
 
-step "Progress update (PUT /users-class) video end + extra frontend fields"
-body=$(echo "$CLASS_JSON" | jq -c '. + {isShow: true, isComplete: true, currentTimeVideo: "0", commentModelList: [], teacherModel: null, unknownField: 1}')
-res=$(api PUT "/users-class?idClass=$ID_CLASS" "$body")
-check "PUT users-class persists begin/progress/finalized, advance=100" '.status == 1 and .object.begin == true and .object.progress == true and .object.finalized == true and .object.advance == 100' "$res"
-res=$(api GET "/users-class/by-class?idClass=$ID_CLASS")
-check "users-class/by-class reflects saved progress" '.status == 1 and .object.finalized == true and .object.teacherModel != null' "$res"
+ID_CLASS2=$(echo "$CLASSES" | jq -r "[.list[] | select(.typeClass == \"CLASS\" and .idClass != $ID_CLASS)][0].idClass")
+res=$(progress "$ID_CLASS2" 20 '[[0,20]]')
+check "second class partially watched" '.status == 1 and .object.watchedSeconds == 20 and .object.completed == false' "$res"
+
+step "Course / module / home progress derived from the classes"
+res=$(api GET "/users-class/by-course?idCourse=$ID_COURSE")
+check "by-course list carries progress fields" "([.list[] | select(.idClass == $ID_CLASS)][0] | .completed == true and .progressPercent == 100) and ([.list[] | select(.idClass == $ID_CLASS2)][0] | .lastPositionSeconds == 20 and .watchedRanges == [[0,20]])" "$res"
+EXPECTED=$(echo "$res" | jq '[.list[] | select(.typeClass != "TAG" and .typeClass != "SEPARATOR") | (if .completed then 100 else .progressPercent end)] | add / length * 100 | round / 100')
+res=$(api GET "/users-course/by-course?idCourse=$ID_COURSE")
+check "course advance = average of its lessons ($EXPECTED %), in progress" ".object.advance == $EXPECTED and .object.progress == true and .object.finalized == false" "$res"
 res=$(api GET "/users-course/by-module?idModule=$ID_MODULE")
-check "course advance recalculated (> 0)" "[.list[] | select(.idCourse == $ID_COURSE)][0].advance > 0" "$res"
+MODULE_EXPECTED=$(echo "$res" | jq '[.list[].advance] | add / length * 100 | round / 100')
+check "module course list shows the real course advance" "[.list[] | select(.idCourse == $ID_COURSE)][0].advance == $EXPECTED" "$res"
+res=$(api GET "/module/by-module?idModule=$ID_MODULE")
+check "module advance = average of its courses ($MODULE_EXPECTED %)" ".object.advance == $MODULE_EXPECTED and .object.progress == true" "$res"
+res=$(api GET /module/progress)
+check "home summary: overall advance, 1 finished class, module advance" \
+  ".status == 1 and .object.advance > 0 and .object.finishedClasses == 1 and .object.totalClasses > 1 and ([.object.modules[] | select(.idModule == $ID_MODULE)][0].advance == $MODULE_EXPECTED)" "$res"
+check "home summary resumes the class in progress at its last position" ".object.resume.idClass == $ID_CLASS2 and .object.resume.resume == true and .object.resume.lastPositionSeconds == 20" "$res"
 
 res=$(api POST /users-class/generate-by-course "{\"idCourse\":$ID_COURSE,\"idUser\":1}")
 check "POST generate-by-course (JSON body) works" '.status == 1 and (.list | length) > 0' "$res"

@@ -6,8 +6,13 @@ import luis122448.platformtraining.security.authentication.auditing.AuditingEnti
 import luis122448.platformtraining.application.persistence.entity.key.UserClassKey;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -41,7 +46,18 @@ public class UserClassEntity extends AuditingEntity {
     private Boolean begin;
     private Boolean progress;
     private Boolean finalized;
+    // Progress percent 0-100 computed from watchedRanges (100 once finalized)
     private BigDecimal advance;
+    // Legacy resume position, kept equal to lastPositionSeconds
     private BigDecimal requiredTime;
+    // Viewing progress (08-class-progress.sql)
+    private BigDecimal lastPositionSeconds;
+    // Merged, sorted, non-overlapping [[start, end], ...] in seconds
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private List<List<Double>> watchedRanges;
+    private BigDecimal watchedSeconds;
+    private LocalDateTime completedAt;
+    private LocalDateTime lastWatchedAt;
 
 }

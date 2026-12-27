@@ -35,9 +35,6 @@ import static luis122448.platformtraining.application.domain.constant.ErrorMessa
 @Service
 public class UserClassServiceImpl implements UserClassService {
 
-    // Dividers are not real lessons and don't count for course progress
-    private static final Set<TypeClassEnum> NON_LESSON_TYPES = EnumSet.of(TypeClassEnum.TAG, TypeClassEnum.SEPARATOR);
-
     private final UserClassRepository userClassRepository;
     private final UserCourseRepository userCourseRepository;
     private final TeacherRepository teacherRepository;
@@ -125,11 +122,19 @@ public class UserClassServiceImpl implements UserClassService {
                 .finalized(false)
                 .advance(BigDecimal.valueOf(0.00))
                 .requiredTime(BigDecimal.valueOf(0.00))
+                .lastPositionSeconds(BigDecimal.ZERO)
+                .watchedRanges(new ArrayList<>())
+                .watchedSeconds(BigDecimal.ZERO)
                 .build();
         userClassEntity.setStatus("Y");
         return userClassEntity;
     }
 
+    /**
+     * Legacy PUT /users-class: only the resume position (requiredTime) and the locked flag are accepted.
+     * Percent and completion are no longer taken from the client: the player reports watched ranges to
+     * POST /users-class/progress and the backend computes them (ProgressServiceImpl).
+     */
     @Override
     @Transactional
     public ApiResponseObject<UserClassModel> update(Long idClass, UserClassModel userClassModel) throws GenericObjectServiceException {
@@ -142,84 +147,18 @@ public class UserClassServiceImpl implements UserClassService {
         UserClassEntity userClassEntity = this.userClassRepository.findById(new UserClassKey(idCompany, idUser, targetClass)).orElseThrow(
                 () -> new GenericObjectServiceException(CLASS_NOT_FOUND_MESSAGE, String.format(USER_CLASS_NOT_FOUND, idUser, targetClass))
         );
-
-        // Progress only moves forward: view flags from the player (isShow/isComplete) are merged in
-        boolean shown = Boolean.TRUE.equals(userClassModel.getIsShow());
-        boolean completed = Boolean.TRUE.equals(userClassModel.getIsComplete());
-        boolean begin = isTrue(userClassEntity.getBegin()) || isTrue(userClassModel.getBegin()) || shown || completed;
-        boolean progress = isTrue(userClassEntity.getProgress()) || isTrue(userClassModel.getProgress()) || shown;
-        boolean finalized = isTrue(userClassEntity.getFinalized()) || isTrue(userClassModel.getFinalized()) || completed;
-
         if (userClassModel.getLocked() != null) {
             userClassEntity.setLocked(userClassModel.getLocked());
         }
-        userClassEntity.setBegin(begin);
-        userClassEntity.setProgress(progress);
-        userClassEntity.setFinalized(finalized);
-        if (begin && userClassEntity.getStartDate() == null) {
-            userClassEntity.setStartDate(LocalDate.now());
-        }
-        if (finalized && userClassEntity.getEndDate() == null) {
-            userClassEntity.setEndDate(LocalDate.now());
-        }
-        // advance = percent watched (0-100), never decreases
-        BigDecimal advance = finalized ? BigDecimal.valueOf(100)
-                : clampPercent(max(userClassEntity.getAdvance(), userClassModel.getAdvance()));
-        userClassEntity.setAdvance(advance);
-        // requiredTime is the video resume position (seconds): last value wins
-        if (userClassModel.getRequiredTime() != null) {
-            userClassEntity.setRequiredTime(userClassModel.getRequiredTime().max(BigDecimal.ZERO));
+        BigDecimal position = userClassModel.getLastPositionSeconds() != null ? userClassModel.getLastPositionSeconds() : userClassModel.getRequiredTime();
+        if (position != null) {
+            position = position.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            userClassEntity.setRequiredTime(position);
+            userClassEntity.setLastPositionSeconds(position);
         }
         this.userClassRepository.save(userClassEntity);
-
-        this.classRepository.findById(new ClassKey(idCompany, targetClass))
-                .ifPresent(classEntity -> refreshCourseProgress(idCompany, idUser, classEntity.getIdCourse()));
-
         return new ApiResponseObject<UserClassModel>(Optional.of(this.userClassMapper.toUserClassModel(
                 this.userClassRepository.findByIdClass(idCompany, idUser, targetClass).orElseThrow())));
-    }
-
-    // Course progress = finalized lessons / total lessons
-    private void refreshCourseProgress(Long idCompany, Long idUser, Long idCourse) {
-        Optional<UserCourseEntity> userCourse = this.userCourseRepository.findById(new UserCourseKey(idCompany, idUser, idCourse));
-        if (userCourse.isEmpty()) {
-            return;
-        }
-        List<UserClassDTO> lessons = this.userClassRepository.findByIdCourse(idCompany, idUser, idCourse).stream()
-                .filter(dto -> !NON_LESSON_TYPES.contains(dto.getTypeClass()))
-                .toList();
-        if (lessons.isEmpty()) {
-            return;
-        }
-        long done = lessons.stream().filter(dto -> isTrue(dto.getFinalized())).count();
-        UserCourseEntity userCourseEntity = userCourse.get();
-        boolean anyStarted = lessons.stream().anyMatch(dto -> isTrue(dto.getBegin()) || isTrue(dto.getProgress()) || isTrue(dto.getFinalized()));
-        userCourseEntity.setBegin(isTrue(userCourseEntity.getBegin()) || anyStarted);
-        userCourseEntity.setProgress(isTrue(userCourseEntity.getProgress()) || anyStarted);
-        userCourseEntity.setFinalized(done == lessons.size());
-        userCourseEntity.setAdvance(BigDecimal.valueOf(done * 100.0 / lessons.size()).setScale(2, RoundingMode.HALF_UP));
-        if (anyStarted && userCourseEntity.getStartDate() == null) {
-            userCourseEntity.setStartDate(LocalDate.now());
-        }
-        if (done == lessons.size() && userCourseEntity.getEndDate() == null) {
-            userCourseEntity.setEndDate(LocalDate.now());
-        }
-        this.userCourseRepository.save(userCourseEntity);
-    }
-
-    private static boolean isTrue(Boolean value) {
-        return Boolean.TRUE.equals(value);
-    }
-
-    private static BigDecimal clampPercent(BigDecimal value) {
-        if (value == null) return BigDecimal.ZERO;
-        return value.max(BigDecimal.ZERO).min(BigDecimal.valueOf(100));
-    }
-
-    private static BigDecimal max(BigDecimal current, BigDecimal incoming) {
-        if (incoming == null) return current;
-        if (current == null) return incoming;
-        return current.max(incoming);
     }
 
 }

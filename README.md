@@ -17,9 +17,32 @@ Acceso demo: empresa `0000000001`, usuario `TEST`, contraseña `1073741824` (la 
 - Contexto de usuario por petición: cada usuario ve su propio progreso, votos e intentos.
 - Exámenes: preguntas sin respuesta correcta, calificación en el servidor y límite de intentos.
 - Comentarios con un voto por usuario y progreso de clases con reanudación.
+- Progreso de visualización real (ver abajo): clase → curso → módulo, calculado en el servidor.
 - Spring Data JPA sobre PostgreSQL; el esquema vive en `platform-training-postgres`.
 - Actuator con probes de liveness/readiness para Kubernetes; documentación OpenAPI en `/app-project/swagger-ui.html`.
 - Imagen Docker multi-stage (Gradle → Temurin 17 JRE) sin credenciales embebidas.
+
+## Progreso de Visualización
+
+El reproductor (`<platform-video-player>`) envía cada ~10 s y al pausar/saltar/terminar/ocultar la página:
+
+```http
+POST /app-project/users-class/progress
+{ "idClass": 3, "currentTime": 125.4, "duration": 265, "watchedRanges": [[0, 60], [100, 125.4]] }
+```
+
+- **Clase**: el servidor une los rangos con los guardados (`tbl_user_class.watched_ranges`), los recorta a
+  `[0, duración]` y calcula `watchedSeconds` y `progressPercent` = segundos vistos / duración (`tbl_class.duration`,
+  o la del reproductor si no se conoce). Con **≥ 90 %** la clase queda completada (`completed`, 100 %). El porcentaje
+  y la marca de completado nunca se aceptan del cliente ni retroceden; `lastPositionSeconds` es la posición de reanudación.
+- **Curso** (`tbl_user_course.advance`): promedio del porcentaje de sus lecciones (todos los tipos salvo los
+  separadores `TAG`/`SEPARATOR`); completado cuando todas sus lecciones lo están.
+- **Módulo** (`tbl_user_module.advance`): promedio de sus cursos. Estados: no iniciado / en progreso / completado.
+- `GET /module/progress`: progreso general (promedio de todas las lecciones), por módulo y curso, y la clase para
+  "Continuar donde lo dejaste". Las respuestas de `/users-class/*` incluyen `lastPositionSeconds`, `watchedRanges`,
+  `watchedSeconds`, `progressPercent`, `completed`, `videoSource` (`YOUTUBE` | `HOSTED`) e `idMediaVideo`.
+- Videos `HOSTED`: el frontend pide `GET /media-api/videos/{idMediaVideo}` con el mismo JWT y reproduce el `hlsUrl` firmado.
+- `PUT /users-class` (legado) solo actualiza la posición de reanudación.
 
 ## Repositorios Relacionados
 

@@ -12,6 +12,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -49,6 +50,11 @@ public class ClassEntity extends AuditingEntity{
     private String urlVideo;
     // Video length in seconds (null for TAG rows)
     private Integer duration;
+    // YOUTUBE (idVideo is the YouTube id) or HOSTED (idMediaVideo -> tbl_media_video, signed HLS)
+    @Column(name = "VIDEO_SOURCE")
+    private String videoSource;
+    @Column(name = "ID_MEDIA_VIDEO")
+    private UUID idMediaVideo;
 
     @OneToMany(fetch = FetchType.LAZY)
     @JoinColumns({

@@ -1,8 +1,10 @@
 package luis122448.platformtraining.application.web.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import luis122448.platformtraining.application.domain.model.ClassProgressModel;
 import luis122448.platformtraining.application.domain.model.GenerateByCourseModel;
 import luis122448.platformtraining.application.domain.model.UserClassModel;
+import luis122448.platformtraining.application.domain.service.service.ProgressService;
 import luis122448.platformtraining.application.domain.service.service.UserClassService;
 import luis122448.platformtraining.security.application.domain.componnet.SecurityContextInitializer;
 import luis122448.platformtraining.util.exception.GenericListServiceException;
@@ -19,10 +21,12 @@ import static luis122448.platformtraining.application.web.constant.APIConstant.*
 public class UserClassController {
 
     private final UserClassService userClassService;
+    private final ProgressService progressService;
     private final SecurityContextInitializer securityContextInitializer;
 
-    public UserClassController(UserClassService userClassService, SecurityContextInitializer securityContextInitializer) {
+    public UserClassController(UserClassService userClassService, ProgressService progressService, SecurityContextInitializer securityContextInitializer) {
         this.userClassService = userClassService;
+        this.progressService = progressService;
         this.securityContextInitializer = securityContextInitializer;
     }
 
@@ -64,6 +68,15 @@ public class UserClassController {
                                     @RequestBody UserClassModel userClassModel) throws GenericObjectServiceException {
         ApiResponseObject<UserClassModel> responseObject = this.userClassService.update(idClass, userClassModel);
         return ResponseEntity.ok(responseObject);
+    }
+
+
+    // Player heartbeat: {idClass, currentTime, duration, watchedRanges}. Idempotent; percent and completion
+    // are computed here from the merged ranges (see ProgressServiceImpl)
+    @Operation(tags = {TAG_USER_APP})
+    @RequestMapping(value = "/progress", method = {RequestMethod.POST, RequestMethod.PUT})
+    public ResponseEntity<?> saveProgress(@RequestBody ClassProgressModel body) throws GenericObjectServiceException {
+        return ResponseEntity.ok(this.progressService.saveProgress(body));
     }
 
 }
