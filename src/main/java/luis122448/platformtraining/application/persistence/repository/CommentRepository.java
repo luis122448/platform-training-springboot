@@ -15,14 +15,16 @@ public interface CommentRepository extends JpaRepository<CommentEntity, CommentK
             "c.idCompany,c.idComment,c.idClass,c.typeComment,c.registerUser,u.username,u.urlPhoto,c.registerDate,c.likeComment,c.dislikeComment,c.markdownContent) " +
             "FROM CommentEntity c " +
             "LEFT OUTER JOIN UserEntity u ON u.idCompany = c.idCompany AND u.idUser = c.registerUser " +
-            "WHERE c.idCompany = :idCompany AND c.idClass = :idClass AND c.idCommentRef IS NULL AND c.status = 'Y'")
+            "WHERE c.idCompany = :idCompany AND c.idClass = :idClass AND c.idCommentRef IS NULL AND c.status = 'Y' " +
+            "ORDER BY c.registerDate DESC, c.idComment DESC")
     List<CommentDTO> findByIdClass(@Param("idCompany") Long idCompany, @Param("idClass") Long idClass);
 
     @Query("SELECT new luis122448.platformtraining.application.persistence.dto.CommentDTO(" +
             "c.idCompany,c.idComment,c.idClass,c.typeComment,c.registerUser,u.username,u.urlPhoto,c.registerDate,c.likeComment,c.dislikeComment,c.markdownContent) " +
             "FROM CommentEntity c " +
             "LEFT OUTER JOIN UserEntity u ON u.idCompany = c.idCompany AND u.idUser = c.registerUser " +
-            "WHERE c.idCompany = :idCompany AND c.idCommentRef = :idCommentRef AND c.status = 'Y'")
+            "WHERE c.idCompany = :idCompany AND c.idCommentRef = :idCommentRef AND c.status = 'Y' " +
+            "ORDER BY c.registerDate ASC, c.idComment ASC")
     List<CommentDTO> findByIdCommentRef(@Param("idCompany") Long idCompany, @Param("idCommentRef") Long idCommentRef);
 
 
