@@ -235,16 +235,23 @@ if [ "$USED" -lt "$MAX_ATTEMPTS" ] && [ -n "$FAILED_RESULTS" ]; then
   check "submit passing attempt -> approved=true, full score, idCourse" '.status == 1 and .object.idCourse != null and .object.approved == true and .object.score == .object.maxScore and .object.correctAnswers == .object.totalQuestions' "$res"
   USED=$((USED + 1))
 fi
-while [ "$USED" -lt "$MAX_ATTEMPTS" ]; do
+res=$(api POST "/exam/submit?idExam=$ID_EXAM" '{"answers":[]}')
+check "no more attempts once approved" '.status == -1 and .message == "Ya aprobaste este examen"' "$res"
+res=$(api GET "/exam/attempts?idExam=$ID_EXAM")
+check "exam/attempts: $USED attempts, newest first, idCourse, no results detail" \
+  ".status == 1 and (.list | all(.idCourse == $ID_COURSE)) and (.list | length) == $USED and (.list | map(.attempt)) == (.list | map(.attempt) | sort | reverse) and (.list | all(has(\"results\") | not))" "$res"
+
+step "Exam attempts limit (USER fails every attempt)"
+login USER
+A_USED=$(api GET "/exam/attempts?idExam=$ID_EXAM" | jq '.list | length')
+while [ "$A_USED" -lt "$MAX_ATTEMPTS" ]; do
   res=$(api POST "/exam/submit?idExam=$ID_EXAM" '{"answers":[]}')
-  check "submit remaining attempt $((USED + 1))" '.status == 1' "$res"
-  USED=$((USED + 1))
+  check "failing attempt $((A_USED + 1))" '.status == 1 and .object.approved == false' "$res"
+  A_USED=$((A_USED + 1))
 done
 res=$(api POST "/exam/submit?idExam=$ID_EXAM" '{"answers":[]}')
 check "attempt over maxAttempts rejected" '.status == -1 and .message == "Has alcanzado el número máximo de intentos"' "$res"
-res=$(api GET "/exam/attempts?idExam=$ID_EXAM")
-check "exam/attempts: $MAX_ATTEMPTS attempts, newest first, idCourse, no results detail" \
-  ".status == 1 and (.list | all(.idCourse == $ID_COURSE)) and (.list | length) == $MAX_ATTEMPTS and (.list | map(.attempt)) == (.list | map(.attempt) | sort | reverse) and (.list | all(has(\"results\") | not))" "$res"
+TOKEN="$TEST_TOKEN"
 
 step "Per-user data isolation (ADMIN)"
 login ADMIN

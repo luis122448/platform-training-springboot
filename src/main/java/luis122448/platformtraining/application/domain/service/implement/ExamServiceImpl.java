@@ -37,6 +37,7 @@ import java.util.*;
 public class ExamServiceImpl implements ExamService {
 
     public static final String MAX_ATTEMPTS_REACHED = "Has alcanzado el número máximo de intentos";
+    public static final String ALREADY_APPROVED = "Ya aprobaste este examen";
 
     private final SecurityContextInitializer securityContextInitializer;
     private final ExamRepository examRepository;
@@ -96,6 +97,10 @@ public class ExamServiceImpl implements ExamService {
         Long idUser = securityContextInitializer.getIdUser();
         ExamEntity examEntity = findActiveExam(idCompany, idExam);
 
+        // An approved exam is final: no more attempts
+        if (this.userExamRepository.existsApproved(idCompany, idUser, idExam)) {
+            return new ApiResponseObject<>(-1, ALREADY_APPROVED, Optional.empty());
+        }
         int lastAttempt = this.userExamRepository.findLastAttempt(idCompany, idUser, idExam);
         if (lastAttempt >= examEntity.getMaxAttempts()) {
             return new ApiResponseObject<>(-1, MAX_ATTEMPTS_REACHED, Optional.empty());
