@@ -147,6 +147,10 @@ check "POST generate-by-course (JSON body) works" '.status == 1 and (.list | len
 res=$(api GET "/users-class/by-class?idClass=$ID_CLASS")
 check "generate-by-course is idempotent (progress kept)" '.object.finalized == true' "$res"
 
+step "Company profile"
+res=$(api GET /company/profile)
+check "company/profile returns the signed-in user's company (script 10)" '.status == 1 and (.object.tradeName | length) > 0 and .object.idCompany == 0' "$res"
+
 step "Friendly not-found messages"
 check "module/by-module?idModule=999 -> Spanish message" '.status == -2 and .message == "El módulo solicitado no existe"' "$(api GET '/module/by-module?idModule=999')"
 check "users-course/by-course?idCourse=999 -> Spanish message" '.status == -2 and .message == "El curso solicitado no existe"' "$(api GET '/users-course/by-course?idCourse=999')"
