@@ -84,6 +84,8 @@ check "users-course/by-course returns course detail with classes" '.status == 1 
 res=$(api GET "/users-class/by-course?idCourse=$ID_COURSE")
 check "users-class/by-course lists classes ordered by position" '.status == 1 and (.list | length) > 0 and ((.list | map(.position)) == (.list | map(.position) | sort))' "$res"
 check "users-class/by-course items include idCourse" "(.list | all(.idCourse == $ID_COURSE))" "$res"
+check "users-class/by-course exposes duration (class 3 = 265s)" '([.list[] | select(.idClass == 3)][0].duration == 265) and ([.list[] | select(.typeClass == "TAG")] | all(.duration == null))' "$res"
+check "users-class/by-class exposes duration" '.object.duration == 265' "$(api GET '/users-class/by-class?idClass=3')"
 ID_CLASS=$(echo "$res" | jq -r '[.list[] | select(.typeClass == "CLASS")][0].idClass')
 CLASS_JSON=$(echo "$res" | jq -c "[.list[] | select(.idClass == $ID_CLASS)][0]")
 
@@ -134,7 +136,31 @@ check "comment + reply listed" "[.list[] | select(.idComment == $ID_COMMENT)][0]
 res=$(api GET "/class-comment/by-class?idClass=$ID_CLASS")
 check "listed comment keeps the same timestamp after reload (needs timestamp column)" "[.list[] | select(.idComment == $ID_COMMENT)][0].registerDate == $COMMENT_DATE" "$res"
 res=$(api DELETE "/comment?idComment=$ID_COMMENT")
-check "DELETE own comment" '.status == 1' "$res"
+DELETE_RES="$res"
+check "DELETE own comment" '.status == 1' "$DELETE_RES"
+
+step "Comment votes (one per user, toggle)"
+res=$(api GET "/class-comment/by-class?idClass=3")
+check "every comment and reply carries userVote" '[.list[], .list[].commentModelList[]] | all(has("userVote"))' "$res"
+VOTE_ID=$(echo "$res" | jq -r '.list[0].idComment')
+LIKES0=$(echo "$res" | jq -r '.list[0].likeComment')
+DISLIKES0=$(echo "$res" | jq -r '.list[0].dislikeComment')
+res=$(api PUT "/comment/vote?idComment=$VOTE_ID&vote=1")
+check "like -> likeComment+1, userVote 1" ".status == 1 and .object.likeComment == $((LIKES0 + 1)) and .object.userVote == 1 and .object.username != null" "$res"
+res=$(api PUT "/comment/vote?idComment=$VOTE_ID&vote=1")
+check "like again -> back to baseline, userVote 0" ".object.likeComment == $LIKES0 and .object.userVote == 0" "$res"
+res=$(api PUT "/comment/vote?idComment=$VOTE_ID&vote=-1")
+check "dislike -> dislikeComment+1, userVote -1" ".object.dislikeComment == $((DISLIKES0 + 1)) and .object.likeComment == $LIKES0 and .object.userVote == -1" "$res"
+res=$(api PUT "/comment/vote?idComment=$VOTE_ID&vote=1")
+check "switch to like -> like+1, dislike back, userVote 1" ".object.likeComment == $((LIKES0 + 1)) and .object.dislikeComment == $DISLIKES0 and .object.userVote == 1" "$res"
+res=$(api PUT "/comment?idComment=$VOTE_ID&likeComment=1&dislikeComment=0" '{}')
+check "legacy PUT /comment likeComment=1 toggles through the same logic" ".object.likeComment == $LIKES0 and .object.userVote == 0" "$res"
+res=$(api PUT "/comment?idComment=$VOTE_ID&likeComment=1&dislikeComment=0" '{}')
+check "legacy like again -> userVote 1" ".object.likeComment == $((LIKES0 + 1)) and .object.userVote == 1" "$res"
+res=$(api PUT "/comment/vote?idComment=$VOTE_ID&vote=2")
+check "invalid vote value rejected" '.status < 0' "$res"
+res=$(api GET "/class-comment/by-class?idClass=3")
+check "by-class shows TEST userVote 1" "[.list[] | select(.idComment == $VOTE_ID)][0].userVote == 1" "$res"
 res=$(api GET "/class-comment/by-class?idClass=$ID_CLASS")
 check "deleted comment no longer listed" "[.list[] | select(.idComment == $ID_COMMENT)] | length == 0" "$res"
 
@@ -186,9 +212,15 @@ res=$(api GET "/users-class/by-class?idClass=$ID_CLASS")
 check "ADMIN sees its own (untouched) class progress" '.status == 1 and .object.idUser == 0 and .object.finalized == false' "$res"
 res=$(api GET "/exam/attempts?idExam=$ID_EXAM")
 check "ADMIN has its own exam attempts" '.status == 1 and (.list | length) < '"$MAX_ATTEMPTS" "$res"
+res=$(api GET "/class-comment/by-class?idClass=3")
+check "ADMIN sees userVote 0 on TEST-liked comment" "[.list[] | select(.idComment == $VOTE_ID)][0].userVote == 0" "$res"
+res=$(api PUT "/comment/vote?idComment=$VOTE_ID&vote=1")
+check "ADMIN like counts separately (+1 more)" ".object.likeComment == $((LIKES0 + 2)) and .object.userVote == 1" "$res"
 TOKEN="$TEST_TOKEN"
 res=$(api GET "/users-class/by-class?idClass=$ID_CLASS")
 check "TEST still sees its own progress" '.object.idUser == 1 and .object.finalized == true' "$res"
+res=$(api GET "/class-comment/by-class?idClass=3")
+check "TEST still sees its own userVote 1, total likes include ADMIN" "[.list[] | select(.idComment == $VOTE_ID)][0] | .userVote == 1 and .likeComment == $((LIKES0 + 2))" "$res"
 
 step "Refresh token"
 res=$(curl -s "$BASE_URL/auth/refreshtoken" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$TEST_REFRESH\"}")

@@ -25,4 +25,12 @@ public interface CommentRepository extends JpaRepository<CommentEntity, CommentK
             "WHERE c.idCompany = :idCompany AND c.idCommentRef = :idCommentRef AND c.status = 'Y'")
     List<CommentDTO> findByIdCommentRef(@Param("idCompany") Long idCompany, @Param("idCommentRef") Long idCommentRef);
 
+
+    @Query("SELECT new luis122448.platformtraining.application.persistence.dto.CommentDTO(" +
+            "c.idCompany,c.idComment,c.idClass,c.typeComment,c.registerUser,u.username,u.urlPhoto,c.registerDate,c.likeComment,c.dislikeComment,c.markdownContent) " +
+            "FROM CommentEntity c " +
+            "LEFT OUTER JOIN UserEntity u ON u.idCompany = c.idCompany AND u.idUser = c.registerUser " +
+            "WHERE c.idCompany = :idCompany AND c.idComment = :idComment AND c.status = 'Y'")
+    java.util.Optional<CommentDTO> findDtoById(@Param("idCompany") Long idCompany, @Param("idComment") Long idComment);
+
 }

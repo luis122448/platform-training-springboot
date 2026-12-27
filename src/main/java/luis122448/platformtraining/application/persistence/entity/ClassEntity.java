@@ -47,6 +47,8 @@ public class ClassEntity extends AuditingEntity{
     private String urlImage;
     private String idVideo;
     private String urlVideo;
+    // Video length in seconds (null for TAG rows)
+    private Integer duration;
 
     @OneToMany(fetch = FetchType.LAZY)
     @JoinColumns({

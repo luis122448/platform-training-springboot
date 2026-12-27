@@ -35,6 +35,13 @@ public class CommentController {
         return ResponseEntity.ok(responseObject);
     }
 
+    // Toggle vote for the current user: vote=1 (like) or vote=-1 (dislike)
+    @PutMapping("/vote")
+    public ResponseEntity<?> vote(@RequestParam(name = "idComment") Long idComment,
+                                  @RequestParam(name = "vote") Integer vote) throws GenericObjectServiceException{
+        return ResponseEntity.ok(this.commentService.vote(idComment, vote));
+    }
+
     @DeleteMapping("")
     public ResponseEntity<?> delete(@RequestParam(name = "idComment") Long idComment) throws GenericObjectServiceException{
         ApiResponseObject<CommentModel> responseObject = this.commentService.delete(idComment);

@@ -13,7 +13,8 @@ import java.util.List;
 public interface CommentMapper {
 
     @Mappings({
-        @Mapping(target = "commentModelList", ignore = true)
+        @Mapping(target = "commentModelList", ignore = true),
+        @Mapping(target = "userVote", ignore = true)
     })
     CommentModel toCommentModel(CommentDTO commentDTO);
     List<CommentModel> toCommentModelList(List<CommentDTO> commentDTOList);

@@ -32,5 +32,7 @@ public class CommentModel {
     private Integer dislikeComment;
     private String markdownContent;
     private List<CommentModel> commentModelList;
+    // Current user's vote on this comment: -1, 0 or 1
+    private Integer userVote;
 
 }

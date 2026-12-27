@@ -26,6 +26,7 @@ public class UserClassModel {
     private String urlImage;
     private String idVideo;
     private String urlVideo;
+    private Integer duration;
     private Boolean locked;
     private Boolean begin;
     private Boolean progress;

@@ -14,7 +14,7 @@ import java.util.Optional;
 public interface UserClassRepository extends JpaRepository<UserClassEntity, UserClassKey> {
 
     @Query(value = "SELECT new luis122448.platformtraining.application.persistence.dto.UserClassDTO(" +
-            "u.idCompany,u.idUser,u.idClass,c.idCourse,c.typeClass,c.position,c.title,c.description,c.markdownContent,c.urlImage,c.idVideo,c.urlVideo," +
+            "u.idCompany,u.idUser,u.idClass,c.idCourse,c.typeClass,c.position,c.title,c.description,c.markdownContent,c.urlImage,c.idVideo,c.urlVideo,c.duration," +
             "u.locked,u.begin,u.progress,u.finalized,u.advance,u.requiredTime) " +
             "FROM UserClassEntity u " +
             "INNER JOIN ClassEntity c ON c.idCompany = u.idCompany AND c.idCourse = :idCourse AND c.idClass = u.idClass " +
@@ -23,7 +23,7 @@ public interface UserClassRepository extends JpaRepository<UserClassEntity, User
     List<UserClassDTO> findByIdCourse(@Param("idCompany") Long idCompany, @Param("idUser") Long idUser, @Param("idCourse") Long idCourse);
 
     @Query(value = "SELECT new luis122448.platformtraining.application.persistence.dto.UserClassDTO(" +
-            "u.idCompany,u.idUser,u.idClass,c.idCourse,c.typeClass,c.position,c.title,c.description,c.markdownContent,c.urlImage,c.idVideo,c.urlVideo," +
+            "u.idCompany,u.idUser,u.idClass,c.idCourse,c.typeClass,c.position,c.title,c.description,c.markdownContent,c.urlImage,c.idVideo,c.urlVideo,c.duration," +
             "u.locked,u.begin,u.progress,u.finalized,u.advance,u.requiredTime) " +
             "FROM UserClassEntity u " +
             "INNER JOIN ClassEntity c ON c.idCompany = u.idCompany AND c.idClass = u.idClass " +
