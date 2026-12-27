@@ -1,15 +1,20 @@
 package luis122448.platformtraining.security.authentication.component;
 
 import io.jsonwebtoken.*;
-import io.jsonwebtoken.security.SecurityException;
-import io.jsonwebtoken.security.SignatureException;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import luis122448.platformtraining.security.authentication.user.UserDetailsCustom;
 import luis122448.platformtraining.security.authentication.user.UserDetailsServiceCustom;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,105 +25,96 @@ import static luis122448.platformtraining.security.authentication.constant.AUTHC
 @Component
 public class JWTUtils {
 
+    private static final int HS512_MIN_KEY_BYTES = 64;
+
     private final UserDetailsServiceCustom userDetailsServiceCustom;
+    private final Key signingKey;
 
-    public JWTUtils(UserDetailsServiceCustom userDetailsServiceCustom) {
+    public JWTUtils(UserDetailsServiceCustom userDetailsServiceCustom,
+                    @Value("${app.jwt.secret:}") String jwtSecret) {
         this.userDetailsServiceCustom = userDetailsServiceCustom;
+        this.signingKey = buildKey(jwtSecret);
     }
 
-    public  String generateJwtToken(String company, String username, Boolean isRefreshToken ) throws SecurityException{
-        try{
-            UserDetailsCustom userDetailsCustom = this.userDetailsServiceCustom.loadUserByUsernameAndCompany(company, username);
-
-            long time = (!isRefreshToken) ? TOKEN_EXPIRATION_TIME_TOKEN : TOKEN_EXPIRATION_TIME_REFRESH_TOKEN;
-
-            Map<String, Object> tokenData  = new HashMap<>();
-            tokenData.put(AUTHORITIES, userDetailsCustom.getAuthorities());
-            tokenData.put(ID_COMPANY, userDetailsCustom.getIdCompany());
-            tokenData.put(ID_USER, userDetailsCustom.getIdUser());
-            tokenData.put(COMPANY, userDetailsCustom.getCompany());
-            tokenData.put(USERNAME, userDetailsCustom.getUsername());
-
-            return Jwts
-                    .builder()
-                    .setSubject(userDetailsCustom.getUsername())
-                    .setIssuedAt(new Date()).setIssuer(ISSUER_INFO)
-                    .setExpiration(new Date(System.currentTimeMillis() + time))
-//                    .signWith(SUPER_SECRET_KEY)
-                    .signWith(SignatureAlgorithm.HS512,SUPER_SECRET_KEY)
-                    .addClaims(tokenData)
-                    .compact();
-        } catch (SecurityException e) {
-            log.info("Error {}", e.getMessage());
-            throw new SecurityException("ERROR IN GENERATE TOKEN", e);
+    private static Key buildKey(String jwtSecret) {
+        if (!StringUtils.hasText(jwtSecret)) {
+            log.warn("JWT_SECRET is not set, using the built-in fallback key (demo only)");
+            return Keys.hmacShaKeyFor(Decoders.BASE64.decode(SUPER_SECRET_KEY));
         }
-    }
-
-    public String generateJwtFromTokenRefresh(String refreshToken) throws java.lang.SecurityException {
-        try{
-            Map<String, Object> tokenData = getDataJwtToken(refreshToken);
-            String username = tokenData.get(USERNAME).toString();
-            return Jwts
-                    .builder()
-                    .setSubject(username)
-                    .setIssuedAt(new Date()).setIssuer(ISSUER_INFO)
-                    .setExpiration(new Date(System.currentTimeMillis() + TOKEN_EXPIRATION_TIME_TOKEN +  TOKEN_EXPIRATION_TIME_REFRESH_TOKEN))
-                    .signWith(SignatureAlgorithm.HS512, SUPER_SECRET_KEY)
-                    .addClaims(tokenData)
-                    .compact();
-        } catch (java.lang.SecurityException e) {
-            throw new java.lang.SecurityException("\"ERROR IN GENERATE REFRESH TOKEN", e);
+        byte[] bytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < HS512_MIN_KEY_BYTES) {
+            // Stretch short secrets to the 512-bit minimum required by HS512
+            log.warn("JWT_SECRET is shorter than 64 bytes, deriving a key with SHA-512");
+            try {
+                bytes = MessageDigest.getInstance("SHA-512").digest(bytes);
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
+        return Keys.hmacShaKeyFor(bytes);
     }
 
-    public Map<String, Object> getDataJwtToken(String token) throws SecurityException {
-        try{
-            Claims claims = Jwts.parserBuilder().setSigningKey(SUPER_SECRET_KEY).build().parseClaimsJws(token).getBody();
-            return new HashMap<>(claims);
-        } catch (SignatureException e) {
-            throw new SecurityException("INVALID LOGIN, PLEASE RE-LOGIN", e);
-        }
+    public String generateJwtToken(String company, String username, Boolean isRefreshToken) {
+        UserDetailsCustom userDetailsCustom = this.userDetailsServiceCustom.loadUserByUsernameAndCompany(company, username);
+        return generateJwtToken(userDetailsCustom, isRefreshToken);
     }
 
-    public boolean validateJwtToken(String authToken) throws SecurityException {
+    public String generateJwtToken(UserDetailsCustom userDetailsCustom, Boolean isRefreshToken) {
+        long time = Boolean.TRUE.equals(isRefreshToken) ? TOKEN_EXPIRATION_TIME_REFRESH_TOKEN : TOKEN_EXPIRATION_TIME_TOKEN;
+
+        Map<String, Object> tokenData = new HashMap<>();
+        tokenData.put(AUTHORITIES, userDetailsCustom.getAuthorities());
+        tokenData.put(ID_COMPANY, userDetailsCustom.getIdCompany());
+        tokenData.put(ID_USER, userDetailsCustom.getIdUser());
+        tokenData.put(COMPANY, userDetailsCustom.getCompany());
+        tokenData.put(USERNAME, userDetailsCustom.getUsername());
+        tokenData.put(TOKEN_TYPE, Boolean.TRUE.equals(isRefreshToken) ? TOKEN_TYPE_REFRESH : TOKEN_TYPE_ACCESS);
+
+        return Jwts
+                .builder()
+                .setClaims(tokenData)
+                .setSubject(userDetailsCustom.getUsername())
+                .setIssuedAt(new Date())
+                .setIssuer(ISSUER_INFO)
+                .setExpiration(new Date(System.currentTimeMillis() + time))
+                .signWith(signingKey, SignatureAlgorithm.HS512)
+                .compact();
+    }
+
+    /**
+     * Parses and validates the token (signature + expiration).
+     * Throws a JwtException (or IllegalArgumentException for empty input) when invalid.
+     */
+    public Map<String, Object> getDataJwtToken(String token) throws JwtException, IllegalArgumentException {
         try {
-            JwtParser jwtParser = Jwts.parserBuilder().setSigningKey(SUPER_SECRET_KEY).build();
+            Claims claims = Jwts.parserBuilder()
+                    .setSigningKey(signingKey)
+                    .build()
+                    .parseClaimsJws(token)
+                    .getBody();
+            return new HashMap<>(claims);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // jjwt 0.11 can throw ClassCastException & co. on garbage input
+            throw new MalformedJwtException("MALFORMED TOKEN", e);
+        }
+    }
+
+    public boolean validateJwtToken(String authToken) {
+        try {
+            getDataJwtToken(authToken);
             return true;
-        } catch (ExpiredJwtException e) {
-            throw new SecurityException("TOKEN EXPIRED", e);
-        } catch (UnsupportedJwtException e) {
-            throw new SecurityException("UNSUPPORTED TOKEN", e);
-        } catch (SignatureException e) {
-            throw new SecurityException("TOKEN INVALID, NEED RE-LOGIN",e);
-        } catch (JwtException e) {
-            throw new SecurityException("INVALID TOKEN", e);
+        } catch (JwtException | IllegalArgumentException e) {
+            log.debug("Invalid JWT: {}", e.getMessage());
+            return false;
         }
     }
 
-    public String createJwtTokenRefresh(String refreshToken) throws SecurityException {
-        try{
-            Map<String, Object> tokenData = this.getDataJwtToken(refreshToken);
-            String username = tokenData.get(USERNAME).toString();
-            return Jwts
-                    .builder()
-                    .setIssuedAt(new Date()).setIssuer(ISSUER_INFO)
-                    .setSubject(username)
-                    .setExpiration(new Date(System.currentTimeMillis() + TOKEN_EXPIRATION_TIME_REFRESH_TOKEN))
-                    .addClaims(tokenData)
-//                    .signWith(SUPER_SECRET_KEY)
-                    .signWith(SignatureAlgorithm.HS512,SUPER_SECRET_KEY)
-                    .compact();
-        } catch (SecurityException e) {
-            throw new SecurityException("ERROR IN GENERATE REFRESH TOKEN", e);
-        }
-    }
-
-    public String parseJwt(HttpServletRequest httpServletRequest) throws SecurityException {
+    public String parseJwt(HttpServletRequest httpServletRequest) {
         String headerAuth = httpServletRequest.getHeader(HEADER_AUTHORIZATION_KEY);
-        log.info("Header Auth {}",headerAuth);
         if (StringUtils.hasText(headerAuth) && headerAuth.startsWith(TOKEN_BEARER_PREFIX)) {
-            log.info("Token {}",headerAuth.substring(7));
-            return headerAuth.substring(7);
+            return headerAuth.substring(TOKEN_BEARER_PREFIX.length()).trim();
         }
         return null;
     }

@@ -8,7 +8,7 @@ import luis122448.platformtraining.application.persistence.entity.enums.TypeComm
 import luis122448.platformtraining.application.persistence.entity.key.CommentKey;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -28,6 +28,7 @@ public class CommentEntity extends AuditingEntity {
     @Id
     @Column(name = "ID_COMMENT", nullable = false)
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "SEQ_TBL_COMMENT_ID_COMMENT")
+    @SequenceGenerator(name = "SEQ_TBL_COMMENT_ID_COMMENT", sequenceName = "seq_tbl_comment_id_comment", allocationSize = 1)
     private Long idComment;
     @Column(name = "ID_CLASS", nullable = false)
     private Long idClass;
@@ -35,7 +36,7 @@ public class CommentEntity extends AuditingEntity {
     @Enumerated(EnumType.STRING)
     private TypeCommentEnum typeComment;
     private Long registerUser;
-    private LocalDate registerDate;
+    private LocalDateTime registerDate;
     private Integer likeComment;
     private Integer dislikeComment;
     private String markdownContent;

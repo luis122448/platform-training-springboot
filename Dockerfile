@@ -1,34 +1,16 @@
 # Build stage
-FROM gradle:jdk21 AS build
-
+FROM gradle:8.10-jdk17 AS build
 WORKDIR /home/app
+COPY build.gradle settings.gradle ./
+COPY src ./src
+RUN gradle bootJar --no-daemon -q
 
-COPY ./src /home/app/src
-COPY build.gradle /home/app
-COPY settings.gradle /home/app
-COPY deploy.sh /home/app
-
-# Set build arguments
-ARG POSTGRES_HOST
-ARG POSTGRES_PORT
-ARG POSTGRES_DATABASE
-ARG POSTGRES_USERNAME
-ARG POSTGRES_PASSWORD
-
-# Set environment variables for the build process
-ENV POSTGRES_HOST $POSTGRES_HOST
-ENV POSTGRES_PORT $POSTGRES_PORT
-ENV POSTGRES_DATABASE $POSTGRES_DATABASE
-ENV POSTGRES_USERNAME $POSTGRES_USERNAME
-ENV POSTGRES_PASSWORD $POSTGRES_PASSWORD
-
-# Build
-RUN gradle clean build --no-daemon
-
-# Package stage
-FROM openjdk:21
-COPY --from=build /home/app/build/libs/platform-training-1.0.0.jar /usr/local/lib/platform-training.jar
-
+# Runtime stage (no credentials are baked in: configure via env at runtime)
+FROM eclipse-temurin:17-jre
+ENV TZ=America/Lima
+RUN groupadd --system app && useradd --system --gid app --home-dir /app app
+WORKDIR /app
+COPY --from=build /home/app/build/libs/platform-training-1.0.0.jar /app/platform-training.jar
+USER app
 EXPOSE 8082
-
-ENTRYPOINT ["java","-jar","/usr/local/lib/platform-training.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/platform-training.jar"]

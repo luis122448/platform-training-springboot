@@ -46,3 +46,5 @@ build/
 
 ### DEPLOY ###
 **/src/main/resources/application-dev.properties
+### GRADLE ###
+.gradle/

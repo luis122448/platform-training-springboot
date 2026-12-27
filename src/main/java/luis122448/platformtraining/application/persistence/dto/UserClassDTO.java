@@ -14,6 +14,7 @@ public class UserClassDTO {
     private Long idCompany;
     private Long idUser;
     private Long idClass;
+    private Long idCourse;
     private TypeClassEnum typeClass;
     private BigDecimal position;
     private String title;

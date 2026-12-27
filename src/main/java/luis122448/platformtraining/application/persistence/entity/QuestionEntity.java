@@ -30,6 +30,7 @@ public class QuestionEntity {
     @Column(name = "ID_EXAM",nullable = false)
     private Long idExam;
     @Column(name = "TYPE_QUESTION",nullable = false)
+    @Enumerated(EnumType.ORDINAL)
     private TypeQuestionEnum typeQuestion;
     @Column(nullable = false)
     private BigDecimal position;

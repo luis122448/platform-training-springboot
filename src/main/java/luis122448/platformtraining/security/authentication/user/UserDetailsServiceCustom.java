@@ -11,6 +11,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+
+import static luis122448.platformtraining.security.authentication.constant.AUTHConstant.INVALID_CREDENTIALS;
 import java.util.List;
 
 @Service
@@ -38,7 +40,7 @@ public class UserDetailsServiceCustom implements UserDetailsService {
                     .status(userModel.getStatus())
                     .build();
         } catch (Exception e){
-            throw new UsernameNotFoundException("ERROR UNKNOWN", e);
+            throw new UsernameNotFoundException(INVALID_CREDENTIALS, e);
         }
     }
 
@@ -59,7 +61,7 @@ public class UserDetailsServiceCustom implements UserDetailsService {
                     .status(userModel.getStatus())
                     .build();
         } catch (Exception e){
-            throw new UsernameNotFoundException("ERROR IN LOAD BY USERNAME", e);
+            throw new UsernameNotFoundException(INVALID_CREDENTIALS, e);
         }
     }
 

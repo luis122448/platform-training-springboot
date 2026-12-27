@@ -11,6 +11,8 @@ import luis122448.platformtraining.util.exception.GenericAuthServiceException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import static luis122448.platformtraining.security.authentication.constant.AUTHConstant.INVALID_CREDENTIALS;
+
 @Service
 public class LoginServiceImpl implements LoginService {
     @Qualifier("UserSecurityRepository")
@@ -25,9 +27,9 @@ public class LoginServiceImpl implements LoginService {
     @Override
     public UserModel login(String company, String username) throws GenericAuthServiceException {
         CompanyEntity companyEntity = this.companyRepository.findByCompany(company).orElseThrow(
-                () -> new GenericAuthServiceException("COMPANY SSN INVALID!"));
+                () -> new GenericAuthServiceException(INVALID_CREDENTIALS, "COMPANY NOT EXISTS"));
         UserEntity userEntity = this.usuarioRepository.findByCompanyAndUsername(company, username).orElseThrow(
-                () -> new GenericAuthServiceException("USERNAME NOT EXISTS!"));
+                () -> new GenericAuthServiceException(INVALID_CREDENTIALS, "USERNAME NOT EXISTS"));
         return UserModel.builder()
                 .idCompany(companyEntity.getIdCompany())
                 .idUser(userEntity.getIdUser())
@@ -37,6 +39,9 @@ public class LoginServiceImpl implements LoginService {
                 .nivel(userEntity.getNivel())
                 .secretCode(userEntity.getSecretCode())
                 .role(userEntity.getRole())
+                .name(userEntity.getName())
+                .lastName(userEntity.getLastName())
+                .urlPhoto(userEntity.getUrlPhoto())
                 .registdate(userEntity.getRegistdate())
                 .expiredate(userEntity.getExpiredate())
                 .status("Y")

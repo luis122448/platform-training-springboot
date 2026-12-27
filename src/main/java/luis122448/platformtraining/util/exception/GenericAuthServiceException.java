@@ -3,6 +3,7 @@ package luis122448.platformtraining.util.exception;
 import lombok.Getter;
 import lombok.Setter;
 
+@Getter
 public class GenericAuthServiceException extends Exception{
     private String logMessage;
     public GenericAuthServiceException() {

@@ -11,5 +11,6 @@ public interface UserClassService{
     ApiResponseObject<UserClassModel> findByClass(Long idClass) throws GenericObjectServiceException, GenericListServiceException;
     ApiResponseObject<UserClassModel> save(Long idClass, Long idUser) throws GenericObjectServiceException;
     ApiResponseList<UserClassModel> generateByCourse(Long idCourse, Long idUser) throws GenericListServiceException;
+    ApiResponseList<UserClassModel> generateByCourse(Long idCompany, Long idCourse, Long idUser);
     ApiResponseObject<UserClassModel> update(Long idClass, UserClassModel userClassModel) throws GenericObjectServiceException;
 }

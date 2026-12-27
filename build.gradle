@@ -1,7 +1,7 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.1.4'
-	id 'io.spring.dependency-management' version '1.1.2'
+	id 'org.springframework.boot' version '3.1.12'
+	id 'io.spring.dependency-management' version '1.1.5'
 }
 
 group = 'luis122448'
@@ -25,6 +25,7 @@ repositories {
 
 dependencies {
 	implementation 'net.sf.jasperreports:jasperreports:6.21.0'
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-hateoas'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -32,8 +33,8 @@ dependencies {
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.2.0'
 	implementation 'org.mapstruct:mapstruct:1.5.5.Final'
 	implementation 'io.jsonwebtoken:jjwt-api:0.11.5'
-	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.15.2'
-	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.15.2'
+	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jdk8'
+	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 	// TOTP Code
 	implementation 'de.taimos:totp:1.0'
 	compileOnly 'org.projectlombok:lombok'
@@ -54,3 +55,7 @@ dependencies {
 //tasks.named('test') {
 //	useJUnitPlatform()
 //}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}

@@ -33,11 +33,19 @@ Repositorio referido al FRONTEND de la aplicación.
         cd platform-training-springboot
     ```
 
-3. **Ejecutar el script de instalación**
+3. **Configurar las variables de entorno** (ver `dev-install.sh`; nada se escribe en archivos versionados)
 
     ```bash
-        sudo bash dev-install.sh
+        export POSTGRES_HOST=localhost POSTGRES_PORT=5432 POSTGRES_DATABASE=platform_training
+        export POSTGRES_USERNAME=platform_training POSTGRES_PASSWORD=change-me
+        export JWT_SECRET="$(openssl rand -base64 64 | tr -d '\n')"   # opcional
+        export CORS_ALLOWED_ORIGINS="http://localhost:*"              # opcional
+        bash dev-install.sh   # solo valida las variables
     ```
+
+    El esquema y los datos iniciales viven en el repositorio `platform-training-postgres`.
+    Health checks: `/app-project/actuator/health/liveness` y `/app-project/actuator/health/readiness`.
+    Prueba E2E: `BASE_URL=http://localhost:8082/app-project ./scripts/smoke-test.sh`
 
 ## Despliegue en Producción
 

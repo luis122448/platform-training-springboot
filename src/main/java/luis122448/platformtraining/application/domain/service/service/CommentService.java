@@ -11,5 +11,6 @@ public interface CommentService {
     ApiResponseList<CommentModel> findByIdClass(Long idClass) throws GenericListServiceException;
     ApiResponseObject<CommentModel> save(Long idCommentRef, CommentModel commentModel) throws GenericObjectServiceException;
     ApiResponseObject<CommentModel> update(Long idComment, Integer likeComment, Integer dislikeComment) throws GenericObjectServiceException;
+    ApiResponseObject<CommentModel> update(Long idComment, Integer likeComment, Integer dislikeComment, String markdownContent) throws GenericObjectServiceException;
     ApiResponseObject<CommentModel> delete(Long idComment) throws GenericObjectServiceException;
 }

@@ -1,0 +1,9 @@
+build/
+.gradle/
+.git/
+.env
+*.env
+.idea/
+.vscode/
+scripts/
+resources/

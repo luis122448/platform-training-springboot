@@ -20,7 +20,7 @@ public class CommentController {
     }
 
     @PostMapping("")
-    public ResponseEntity<?> save(@RequestParam(name = "idCommentRef", defaultValue = "", required = false) Long idCommentRef, @RequestBody CommentModel commentModel) throws GenericObjectServiceException{
+    public ResponseEntity<?> save(@RequestParam(name = "idCommentRef", required = false) Long idCommentRef, @RequestBody CommentModel commentModel) throws GenericObjectServiceException{
         ApiResponseObject<CommentModel> responseObject = this.commentService.save(idCommentRef, commentModel);
         return ResponseEntity.ok(responseObject);
     }
@@ -28,8 +28,10 @@ public class CommentController {
     @PutMapping("")
     public ResponseEntity<?> update(@RequestParam(name = "idComment") Long idComment,
                                   @RequestParam(name = "likeComment", defaultValue = "0") Integer likeComment,
-                                  @RequestParam(name = "dislikeComment", defaultValue = "0") Integer dislikeComment) throws GenericObjectServiceException{
-        ApiResponseObject<CommentModel> responseObject = this.commentService.update(idComment,likeComment,dislikeComment);
+                                  @RequestParam(name = "dislikeComment", defaultValue = "0") Integer dislikeComment,
+                                  @RequestBody(required = false) CommentModel commentModel) throws GenericObjectServiceException{
+        String markdownContent = commentModel != null ? commentModel.getMarkdownContent() : null;
+        ApiResponseObject<CommentModel> responseObject = this.commentService.update(idComment,likeComment,dislikeComment,markdownContent);
         return ResponseEntity.ok(responseObject);
     }
 

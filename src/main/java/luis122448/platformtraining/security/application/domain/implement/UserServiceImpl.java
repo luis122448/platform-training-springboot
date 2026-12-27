@@ -24,8 +24,11 @@ public class UserServiceImpl implements UserService {
     }
     @Override
     public ApiResponseObject<UserModel> findByUser() throws GenericObjectServiceException, GenericAuthServiceException {
-        Long idCompany = securityContextInitializer.getIdCompany();
-        Long idUser = securityContextInitializer.getIdUser();
+        return findByUser(securityContextInitializer.getIdCompany(), securityContextInitializer.getIdUser());
+    }
+
+    @Override
+    public ApiResponseObject<UserModel> findByUser(Long idCompany, Long idUser) throws GenericObjectServiceException, GenericAuthServiceException {
         UserModel userModel =  this.userMapper.toUserModel(this.userRepository.findByIdCompanyAndIdUser(idCompany, idUser)
                 .orElseThrow(() -> new GenericObjectServiceException("USER NOT FOUND")));
         return new ApiResponseObject<>(Optional.of(userModel));

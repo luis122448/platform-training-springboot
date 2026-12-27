@@ -1,28 +1,26 @@
+# Runtime configuration only: nothing is passed at build time.
+# Create a .env file (not tracked) with POSTGRES_*, JWT_SECRET and CORS_ALLOWED_ORIGINS.
 services:
   platform-training-springboot:
     container_name: platform-training-springboot
-    env_file:
-      - ./.env
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        POSTGRES_HOST: $POSTGRES_HOST
-        POSTGRES_PORT: $POSTGRES_PORT
-        POSTGRES_DATABASE: $POSTGRES_DATABASE
-        POSTGRES_USERNAME: $POSTGRES_USERNAME
-        POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+    env_file:
+      - ./.env
     environment:
-      POSTGRES_HOST: $POSTGRES_HOST
-      POSTGRES_PORT: $POSTGRES_PORT
-      POSTGRES_DATABASE: $POSTGRES_DATABASE
-      POSTGRES_USERNAME: $POSTGRES_USERNAME
-      POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE}
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*}
     ports:
       - "8082:8082"
     networks:
-      - platform-training-net  # Conexión a la red platform-training-net
+      - platform-training-net
 
 networks:
-  platform-training-net:  # Definición de la red platform-training-net
-    external: true   # Indicador de que la red ya está creada externamente
+  platform-training-net:
+    external: true

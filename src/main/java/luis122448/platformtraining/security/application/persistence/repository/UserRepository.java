@@ -27,7 +27,17 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
                                                     @Param("idUser") Long idUser) throws GenericAuthServiceException;
 
     @Modifying
-    @Query(value = "UPDATE TBL_USER SET secret_code=:secret_code WHERE id_company = :idCompany AND username = :username", nativeQuery = true)
+    @Query(value = "UPDATE TBL_USER SET secret_code=:secret_code, update_at = now() WHERE id_company = :idCompany AND username = :username", nativeQuery = true)
     void updateVerifyCode(@Param("idCompany") Long idCompany, @Param("username") String coduser , @Param("secret_code") String secret_code);
+
+    // The code issued at login stays valid for a few minutes (TOTP alone only allows ~30-60s)
+    @Query(value = "SELECT COUNT(*) FROM TBL_USER WHERE id_company = :idCompany AND username = :username " +
+            "AND secret_code = :code AND update_at >= now() - make_interval(mins => :minutes)", nativeQuery = true)
+    long countValidVerifyCode(@Param("idCompany") Long idCompany, @Param("username") String username,
+                              @Param("code") String code, @Param("minutes") int minutes);
+
+    @Modifying
+    @Query(value = "UPDATE TBL_USER SET secret_code = NULL WHERE id_company = :idCompany AND username = :username", nativeQuery = true)
+    void clearVerifyCode(@Param("idCompany") Long idCompany, @Param("username") String username);
 
 }

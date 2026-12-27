@@ -13,20 +13,22 @@ import luis122448.platformtraining.application.persistence.mapper.UserCourseMapp
 import luis122448.platformtraining.application.persistence.repository.CourseRepository;
 import luis122448.platformtraining.application.persistence.repository.TeacherRepository;
 import luis122448.platformtraining.application.persistence.repository.UserCourseRepository;
-import luis122448.platformtraining.security.authentication.user.UserDetailsCustom;
+import luis122448.platformtraining.security.application.domain.componnet.SecurityContextInitializer;
 import luis122448.platformtraining.util.exception.GenericListServiceException;
 import luis122448.platformtraining.util.exception.GenericObjectServiceException;
 import luis122448.platformtraining.util.object.api.ApiResponseList;
 import luis122448.platformtraining.util.object.api.ApiResponseObject;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import static luis122448.platformtraining.application.domain.constant.ErrorMessages.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class UserCourseServiceImpl implements UserCourseService {
@@ -37,41 +39,40 @@ public class UserCourseServiceImpl implements UserCourseService {
     private final TeacherRepository teacherRepository;
     private final TeacherMapper teacherMapper;
     private final UserClassService userClassService;
-    private final Long idCompany;
-    private final Long idUser;
+    private final SecurityContextInitializer securityContextInitializer;
 
-    public UserCourseServiceImpl(UserCourseRepository userCourseRepository, CourseRepository courseRepository, UserCourseMapper userCourseMapper, TeacherRepository teacherRepository, TeacherMapper teacherMapper, UserClassService userClassService) {
+    public UserCourseServiceImpl(UserCourseRepository userCourseRepository, CourseRepository courseRepository, UserCourseMapper userCourseMapper, TeacherRepository teacherRepository, TeacherMapper teacherMapper, UserClassService userClassService, SecurityContextInitializer securityContextInitializer) {
         this.userCourseRepository = userCourseRepository;
         this.courseRepository = courseRepository;
         this.userCourseMapper = userCourseMapper;
         this.teacherRepository = teacherRepository;
         this.teacherMapper = teacherMapper;
         this.userClassService = userClassService;
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof UserDetailsCustom userDetailsCustom) {
-            this.idCompany = userDetailsCustom.getIdCompany();
-            this.idUser = userDetailsCustom.getIdUser();
-        } else {
-            this.idCompany = 0L;
-            this.idUser = 0L;
-        }
+        this.securityContextInitializer = securityContextInitializer;
     }
 
     @Override
     public ApiResponseList<UserCourseModel> findByModule(Long idModule) throws GenericListServiceException {
-        List<UserCourseModel> userCourseModelList = this.userCourseMapper.toUserCourseModelList(this.userCourseRepository.findByIdModule(this.idCompany,this.idUser,idModule));
+        Long idCompany = securityContextInitializer.getIdCompany();
+        Long idUser = securityContextInitializer.getIdUser();
+        List<UserCourseModel> userCourseModelList = this.userCourseMapper.toUserCourseModelList(this.userCourseRepository.findByIdModule(idCompany, idUser, idModule));
         return new ApiResponseList<UserCourseModel>(Optional.of(userCourseModelList));
     }
 
     @Override
     public ApiResponseObject<UserCourseModel> findByCourse(Long idCourse) throws GenericObjectServiceException, GenericListServiceException {
-        CourseEntity courseEntity = this.courseRepository.findById(new CourseKey(idCompany,idCourse)).orElseThrow(
-                () -> new GenericObjectServiceException("COURSE NOT EXISTS!")
+        Long idCompany = securityContextInitializer.getIdCompany();
+        Long idUser = securityContextInitializer.getIdUser();
+        CourseEntity courseEntity = this.courseRepository.findById(new CourseKey(idCompany, idCourse)).orElseThrow(
+                () -> new GenericObjectServiceException(COURSE_NOT_FOUND_MESSAGE, "COURSE [" + idCourse + "] NOT EXISTS")
         );
-        UserCourseModel userCourseModel = this.userCourseMapper.toUserCourseModel(this.userCourseRepository.findByIdCourse(this.idCompany,this.idUser,idCourse).orElseThrow());
+        UserCourseModel userCourseModel = this.userCourseMapper.toUserCourseModel(this.userCourseRepository.findByIdCourse(idCompany, idUser, idCourse).orElseThrow(
+                () -> new GenericObjectServiceException(COURSE_NOT_FOUND_MESSAGE, String.format(USER_COURSE_NOT_FOUND, idUser, idCourse))
+        ));
         userCourseModel.setDescription(courseEntity.getDescription());
         userCourseModel.setMarkdownContent(courseEntity.getMarkdownContent());
-        userCourseModel.setTeacherModel(this.teacherMapper.toTeacherModel(this.teacherRepository.findByIdCourse(this.idCompany, idCourse).orElseThrow()));
+        userCourseModel.setTeacherModel(this.teacherMapper.toTeacherModel(this.teacherRepository.findByIdCourse(idCompany, idCourse).orElseThrow(
+                () -> new GenericObjectServiceException(TEACHER_NOT_FOUND_MESSAGE, "TEACHER OF COURSE [" + idCourse + "] NOT EXISTS"))));
         List<UserClassModel> userClassModelList = this.userClassService.findByCourse(idCourse).getList().orElseThrow();
         userCourseModel.setUserClassModelList(userClassModelList);
         return new ApiResponseObject<UserCourseModel>(Optional.of(userCourseModel));
@@ -79,53 +80,58 @@ public class UserCourseServiceImpl implements UserCourseService {
 
     @Override
     public ApiResponseObject<UserCourseModel> save(Long idCourse, Long idUser) throws GenericObjectServiceException {
+        Long idCompany = securityContextInitializer.getIdCompany();
+        // Never overwrite existing progress
+        if (!this.userCourseRepository.existsById(new UserCourseKey(idCompany, idUser, idCourse))) {
+            this.userCourseRepository.save(newUserCourse(idCompany, idUser, idCourse, securityContextInitializer.getIdUser()));
+        }
+        return new ApiResponseObject<UserCourseModel>(Optional.of(UserCourseModel.builder().idCourse(idCourse).build()));
+    }
+
+    @Override
+    public ApiResponseList<UserCourseModel> generateAll(Long idModule, Long idUser) throws GenericListServiceException {
+        return generateAll(securityContextInitializer.getIdCompany(), idModule, idUser);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseList<UserCourseModel> generateAll(Long idCompany, Long idModule, Long idUser) {
+        Set<Long> existing = this.userCourseRepository.findIdCourseByUser(idCompany, idUser);
+        List<UserCourseModel> userCourseModelList = new ArrayList<>();
+        List<UserCourseEntity> toInsert = new ArrayList<>();
+        for (CourseEntity courseEntity : this.courseRepository.findByIdModule(idCompany, idModule)) {
+            if (!existing.contains(courseEntity.getIdCourse())) {
+                toInsert.add(newUserCourse(idCompany, idUser, courseEntity.getIdCourse(), idUser));
+            }
+            userCourseModelList.add(UserCourseModel.builder().idCourse(courseEntity.getIdCourse()).build());
+        }
+        this.userCourseRepository.saveAll(toInsert);
+        return new ApiResponseList<UserCourseModel>(Optional.of(userCourseModelList));
+    }
+
+    private UserCourseEntity newUserCourse(Long idCompany, Long idUser, Long idCourse, Long userRegister) {
         UserCourseEntity userCourseEntity = UserCourseEntity.builder()
-                .idCompany(this.idCompany)
+                .idCompany(idCompany)
                 .idUser(idUser)
                 .idCourse(idCourse)
-                .userRegister(this.idUser)
+                .userRegister(userRegister)
                 .registerDate(LocalDate.now())
-                .startDate(null)
-                .endDate(null)
-                .expirationDate(null)
                 .locked(false)
                 .begin(false)
                 .progress(false)
                 .finalized(false)
                 .advance(BigDecimal.valueOf(0.00))
                 .requiredTime(BigDecimal.valueOf(0.00))
-                .idLastExam(null)
                 .build();
         userCourseEntity.setStatus("Y");
-        this.userCourseRepository.save(userCourseEntity);
-        UserCourseModel userCourseModel = UserCourseModel.builder()
-                .idCourse(idCourse)
-                .build();
-        return new ApiResponseObject<UserCourseModel>(Optional.of(userCourseModel));
-    }
-
-    @Override
-    public ApiResponseList<UserCourseModel> generateAll(Long idModule, Long idUser) throws GenericListServiceException {
-        List<Long> idCourseList = this.courseRepository.findByIdModule(this.idCompany, idModule)
-                .stream()
-                .map(CourseEntity::getIdCourse)
-                .toList();
-        List<UserCourseModel> userCourseModelList = new ArrayList<>();
-        idCourseList.forEach(idCourse ->{
-            try {
-                userCourseModelList.add(this.save(idCourse,this.idUser).getObject().orElseThrow());
-            } catch (GenericObjectServiceException e) {
-                throw new RuntimeException(e);
-            }
-        });
-        return new ApiResponseList<UserCourseModel>(Optional.of(userCourseModelList));
+        return userCourseEntity;
     }
 
     @Override
     public ApiResponseObject<UserCourseModel> update(Long idCourse, UserCourseModel userCourseModel) throws GenericObjectServiceException {
-        UserCourseEntity userCourseEntity = this.userCourseRepository.findById(new UserCourseKey(this.idCompany,this.idUser,idCourse)).orElseThrow();
+        this.userCourseRepository.findById(new UserCourseKey(securityContextInitializer.getIdCompany(), securityContextInitializer.getIdUser(), idCourse)).orElseThrow(
+                () -> new GenericObjectServiceException(COURSE_NOT_FOUND_MESSAGE, String.format(USER_COURSE_NOT_FOUND, securityContextInitializer.getIdUser(), idCourse))
+        );
         return new ApiResponseObject<UserCourseModel>(Optional.empty());
     }
 }
-
-

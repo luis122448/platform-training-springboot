@@ -1,9 +1,7 @@
 package luis122448.platformtraining.application.domain.model;
 
-import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
-import luis122448.platformtraining.application.persistence.entity.CommentEntity;
-import luis122448.platformtraining.application.persistence.entity.TeacherEntity;
 import luis122448.platformtraining.application.persistence.entity.enums.TypeClassEnum;
 
 import java.math.BigDecimal;
@@ -19,6 +17,7 @@ public class UserClassModel {
     private Long idCompany;
     private Long idUser;
     private Long idClass;
+    private Long idCourse;
     private TypeClassEnum typeClass;
     private BigDecimal position;
     private String title;
@@ -35,4 +34,9 @@ public class UserClassModel {
     private BigDecimal requiredTime;
     private List<CommentModel> commentModelList;
     private TeacherModel teacherModel;
+    // View flags sent by the video player, write-only
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Boolean isShow;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Boolean isComplete;
 }

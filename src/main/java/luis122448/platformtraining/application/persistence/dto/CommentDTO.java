@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import luis122448.platformtraining.application.persistence.entity.enums.TypeCommentEnum;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Getter
 @Setter
@@ -21,7 +21,7 @@ public class CommentDTO {
     private Long registerUser;
     private String username;
     private String urlPhoto;
-    private LocalDate registerDate;
+    private LocalDateTime registerDate;
     private Integer likeComment;
     private Integer dislikeComment;
     private String markdownContent;
